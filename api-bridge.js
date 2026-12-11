@@ -360,25 +360,53 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
     "bookTargetLibraryKey",
     "catalogLibrarySearchInput"
   ]);
+
   let saveTimer = null;
   let isRestoring = false;
+  let hasUserChanges = false;
+  let activeDraftKey = "";
+  let restoreRunId = 0;
 
   function getLibraryKey() {
     const headerSelect = document.getElementById("activeLibrarySelect");
     if (headerSelect && headerSelect.value) {
-      return String(headerSelect.value).toUpperCase();
+      return String(headerSelect.value).trim().toUpperCase();
     }
+
     const stored = localStorage.getItem("FEUR_ACTIVE_LIBRARY");
     return stored === "HIGH_SCHOOL" ? "HIGH_SCHOOL" : "ELEMENTARY";
-  }
-
-  function getDraftStorageKey() {
-    return DRAFT_PREFIX + getLibraryKey();
   }
 
   function isEditingExistingItem() {
     const editMode = document.getElementById("bookEditMode");
     return Boolean(editMode && editMode.value === "1");
+  }
+
+  function getCurrentDraftKey() {
+    let libraryKey = getLibraryKey();
+
+    if (isEditingExistingItem()) {
+      const targetLibrary = document.getElementById("bookTargetLibraryKey");
+      if (targetLibrary && String(targetLibrary.value || "").trim()) {
+        libraryKey = String(targetLibrary.value).trim().toUpperCase();
+      }
+
+      const originalAccession = document.getElementById("bookOriginalAccession");
+      const accessionInput = document.getElementById("bookAccession");
+      const accession = String(
+        (originalAccession && originalAccession.value) ||
+        (accessionInput && accessionInput.value) ||
+        ""
+      ).trim();
+
+      // Do not create a generic edit draft before an existing record is identified.
+      if (!accession) return "";
+
+      return DRAFT_PREFIX + libraryKey + "_EDIT_" + encodeURIComponent(accession);
+    }
+
+    // Keep the original key for new-book drafts so existing drafts remain usable.
+    return DRAFT_PREFIX + libraryKey;
   }
 
   function updateDraftStatusBadge(text) {
@@ -419,47 +447,50 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
     badge.appendChild(clearBtn);
   }
 
-  function saveCatalogDraft() {
-    if (isRestoring || isEditingExistingItem()) return;
-    const form = document.getElementById("newBookForm");
-    if (!form) return;
-
+  function collectCatalogFields(form) {
     const fields = {};
-    let hasUserContent = false;
-
     const controls = form.querySelectorAll("input, select, textarea");
+
     controls.forEach((el) => {
       if (!el.id || EXCLUDED_IDS.has(el.id)) return;
-      if (el.type === "file" || el.type === "button" || el.type === "submit") return;
+      if (el.type === "file" || el.type === "button" || el.type === "submit" || el.type === "reset") return;
 
       if (el.type === "checkbox" || el.type === "radio") {
-        fields[el.id] = el.checked;
-        if (el.checked) hasUserContent = true;
+        fields[el.id] = Boolean(el.checked);
       } else {
-        const val = el.value;
-        fields[el.id] = val;
-        if (
-          val &&
-          String(val).trim() !== "" &&
-          el.tagName !== "SELECT" &&
-          el.id !== "bookAccession"
-        ) {
-          hasUserContent = true;
-        }
+        fields[el.id] = el.value;
       }
     });
 
-    if (!hasUserContent) {
-      localStorage.removeItem(getDraftStorageKey());
-      updateDraftStatusBadge("");
-      return;
-    }
+    return fields;
+  }
+
+  function saveCatalogDraft() {
+    if (isRestoring || !hasUserChanges) return;
+
+    const form = document.getElementById("newBookForm");
+    if (!form) return;
+
+    const key = getCurrentDraftKey();
+    if (!key) return;
+
+    activeDraftKey = key;
+    const fields = collectCatalogFields(form);
 
     try {
       localStorage.setItem(
-        getDraftStorageKey(),
-        JSON.stringify({ updatedAt: Date.now(), fields })
+        key,
+        JSON.stringify({
+          updatedAt: Date.now(),
+          mode: isEditingExistingItem() ? "edit" : "new",
+          accession: isEditingExistingItem()
+            ? String((document.getElementById("bookOriginalAccession") || {}).value || "").trim()
+            : "",
+          fields
+        })
       );
+
+      hasUserChanges = false;
       const timeStr = new Date().toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit"
@@ -467,25 +498,50 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
       updateDraftStatusBadge("Draft auto-saved (" + timeStr + ")");
     } catch (e) {
       console.warn("Unable to save cataloging draft:", e);
+      updateDraftStatusBadge("Draft could not be saved");
+      if (typeof window.showToast === "function") {
+        window.showToast("Cataloging draft could not be saved in this browser.", "error", 4500);
+      }
     }
   }
 
-  function scheduleSaveDraft() {
-    if (isRestoring || isEditingExistingItem()) return;
+  function scheduleSaveDraft(event) {
+    if (isRestoring) return;
+
+    const target = event && event.target;
+    if (target && (target.type === "file" || target.type === "button" || target.type === "submit")) {
+      return;
+    }
+
+    const key = getCurrentDraftKey();
+    if (!key) return;
+
+    activeDraftKey = key;
+    hasUserChanges = true;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveCatalogDraft, 250);
+    saveTimer = setTimeout(saveCatalogDraft, 350);
   }
 
-  function clearCatalogDraft() {
+  function clearCatalogDraft(explicitKey) {
     clearTimeout(saveTimer);
-    localStorage.removeItem(getDraftStorageKey());
+    const key = explicitKey || activeDraftKey || getCurrentDraftKey();
+    if (key) {
+      try {
+        localStorage.removeItem(key);
+      } catch (e) {
+        console.warn("Unable to clear cataloging draft:", e);
+      }
+    }
+    hasUserChanges = false;
     updateDraftStatusBadge("");
   }
 
   function handleCatalogSaveCleanup() {
     isRestoring = true;
     try {
-      clearCatalogDraft();
+      // activeDraftKey is deliberately retained until after this removal so a
+      // successful edit clears that book's draft, not the new-book draft.
+      clearCatalogDraft(activeDraftKey || getCurrentDraftKey());
 
       const editMode = document.getElementById("bookEditMode");
       const origAcc = document.getElementById("bookOriginalAccession");
@@ -506,7 +562,7 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
       if (form) {
         const controls = form.querySelectorAll("input, select, textarea");
         controls.forEach((el) => {
-          if (el.type === "button" || el.type === "submit") return;
+          if (el.type === "button" || el.type === "submit" || el.type === "reset") return;
           if (el.id === "bookAccession") return;
           if (el.id === "bookCollectionType") return;
           if (librarySelect && el === librarySelect) return;
@@ -536,28 +592,44 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
     } finally {
       setTimeout(() => {
         isRestoring = false;
-        clearCatalogDraft();
+        activeDraftKey = "";
+        hasUserChanges = false;
       }, 150);
     }
   }
 
   function applyFieldValue(el, value) {
     if (!el || value === undefined || value === null) return;
+
     if (el.type === "checkbox" || el.type === "radio") {
       el.checked = Boolean(value);
-    } else if (String(value) !== "") {
-      el.value = value;
+    } else if (el.type !== "file") {
+      // Restore empty strings too; they may represent a deliberate deletion
+      // from an existing inventory record.
+      el.value = String(value);
     }
   }
 
   function restoreCatalogDraft() {
-    if (isEditingExistingItem()) return;
     const form = document.getElementById("newBookForm");
-    if (!form) return;
+    if (!form || isRestoring) return;
 
-    const raw = localStorage.getItem(getDraftStorageKey());
+    const key = getCurrentDraftKey();
+    if (!key) return;
+
+    activeDraftKey = key;
+    let raw = null;
+    try {
+      raw = localStorage.getItem(key);
+    } catch (e) {
+      console.warn("Unable to read cataloging draft:", e);
+      updateDraftStatusBadge("Draft could not be loaded");
+      return;
+    }
+
     if (!raw) {
       updateDraftStatusBadge("");
+      hasUserChanges = false;
       return;
     }
 
@@ -565,14 +637,18 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
     try {
       parsed = JSON.parse(raw);
     } catch (e) {
-      localStorage.removeItem(getDraftStorageKey());
+      localStorage.removeItem(key);
+      updateDraftStatusBadge("");
       return;
     }
 
     const fields = parsed && parsed.fields;
-    if (!fields) return;
+    if (!fields || typeof fields !== "object") return;
 
+    const thisRestoreRun = ++restoreRunId;
     isRestoring = true;
+    hasUserChanges = false;
+
     try {
       const priorityIds = ["bookCollectionType", "bookType", "bookMainGenre", "bookSection"];
       priorityIds.forEach((id) => {
@@ -584,6 +660,8 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
       });
 
       setTimeout(() => {
+        if (thisRestoreRun !== restoreRunId) return;
+
         Object.keys(fields).forEach((id) => {
           if (EXCLUDED_IDS.has(id) || priorityIds.includes(id)) return;
           const el = document.getElementById(id);
@@ -596,10 +674,16 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
         }
 
         isRestoring = false;
-        updateDraftStatusBadge("Draft restored");
-      }, 120);
+        hasUserChanges = false;
+        const savedAt = parsed.updatedAt ? new Date(parsed.updatedAt) : null;
+        const timeStr = savedAt && !isNaN(savedAt.getTime())
+          ? savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : "";
+        updateDraftStatusBadge(timeStr ? "Draft restored (saved " + timeStr + ")" : "Draft restored");
+      }, 150);
     } catch (err) {
       isRestoring = false;
+      console.warn("Unable to restore cataloging draft:", err);
     }
   }
 
@@ -609,37 +693,32 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
 
   function bindCatalogDraftEvents() {
     const form = document.getElementById("newBookForm");
-    if (!form) return;
+    if (!form || form.dataset.catalogDraftBound === "1") return;
+    form.dataset.catalogDraftBound = "1";
 
     form.addEventListener("input", scheduleSaveDraft);
     form.addEventListener("change", scheduleSaveDraft);
 
-    form.addEventListener("reset", () => {
-      if (!isRestoring) {
-        clearCatalogDraft();
-      }
-    });
-
+    // Do not clear a draft on every native form.reset(): resetCatalogForm(true)
+    // is also used while loading an existing item, and that must not erase it.
     window.addEventListener("beforeunload", () => {
-      if (!isRestoring && !isEditingExistingItem()) {
-        saveCatalogDraft();
-      }
+      if (!isRestoring) saveCatalogDraft();
     });
 
     const headerSelect = document.getElementById("activeLibrarySelect");
     if (headerSelect) {
       headerSelect.addEventListener("change", () => {
-        setTimeout(restoreCatalogDraft, 150);
+        setTimeout(restoreCatalogDraft, 180);
       });
     }
 
     document.addEventListener("click", (e) => {
       if (e.target.closest('[onclick*="cataloging"]')) {
-        setTimeout(restoreCatalogDraft, 120);
+        setTimeout(restoreCatalogDraft, 180);
       }
     });
 
-    setTimeout(restoreCatalogDraft, 600);
+    setTimeout(restoreCatalogDraft, 650);
   }
 
   if (document.readyState === "loading") {

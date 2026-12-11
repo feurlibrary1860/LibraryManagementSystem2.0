@@ -8740,6 +8740,11 @@ var stockMissingResults = [];
             var targetLibraryField = document.getElementById('bookTargetLibraryKey'); if (targetLibraryField) targetLibraryField.value = b.libraryKey || libraryKey || '';
             function finishCatalogLoad() {
               finishLoading();
+              // Once the selected inventory record is fully populated, overlay
+              // any unfinished draft saved specifically for this accession.
+              if (!addAsCopy && typeof window.restoreCatalogDraft === 'function') {
+                window.restoreCatalogDraft();
+              }
               if (addAsCopy) {
                 var editModeField = document.getElementById('bookEditMode'); if (editModeField) editModeField.value = '0';
                 var originalField = document.getElementById('bookOriginalAccession'); if (originalField) originalField.value = '';
@@ -8771,6 +8776,12 @@ var stockMissingResults = [];
             }
             switchTab('cataloging');
             resetCatalogForm(true);
+            // resetCatalogForm clears this hidden field, so restore the source
+            // library before creating or restoring an accession-specific draft.
+            var targetLibraryFieldAfterReset = document.getElementById('bookTargetLibraryKey');
+            if (targetLibraryFieldAfterReset) {
+              targetLibraryFieldAfterReset.value = b.libraryKey || libraryKey || '';
+            }
             var map = {
               bookOriginalAccession:b.accession, bookAccession:b.accession, bookIsbn:b.isbn,
               bookTitle:b.title, bookAuthor:b.author, bookPublisher:b.publisher,

@@ -4545,12 +4545,12 @@ html body header.modern-topbar .feu-lock-btn {
           <button id="staffMenuTrigger" class="feu-lock-btn staff-menu-trigger" type="button"
                   onclick="toggleStaffDropdown(event)" aria-haspopup="true" aria-expanded="false"
                   aria-controls="staffDropdownMenu" aria-label="Open staff tools">
-            <span class="staff-profile-avatar" aria-hidden="true"><span class="material-symbols-outlined">person</span></span>
+            <span class="staff-profile-avatar" aria-hidden="true"><span class="staff-profile-person-glyph"></span></span>
             <span class="staff-profile-copy">
               <span class="staff-profile-label">LOGGED IN AS</span>
               <strong id="currentStaffName">Staff</strong>
             </span>
-            <span class="material-symbols-outlined staff-profile-chevron" aria-hidden="true">arrow_drop_down</span>
+            <span class="staff-profile-chevron" aria-hidden="true"></span>
           </button>
           <div id="staffDropdownMenu" class="feu-staff-dropdown">
             <div class="staff-dropdown-library" onclick="event.stopPropagation()">
@@ -12465,8 +12465,6 @@ html body > main { margin-top: 0 !important; padding-top: 0 !important; }
   else { updateUI(); updateSpineLivePreview(); }
 })();
 </script>
-
-
 <style id="feur-two-tier-reference-header">
 /* Two-tier header based on the supplied library-site reference, using FEUR green and gold. */
 html body header.modern-topbar,
@@ -12739,8 +12737,6 @@ html body > main { margin-top: 0 !important; padding-top: 0 !important; }
 }
 </style>
 
-
-
 <style id="feur-staff-login-and-profile-menu-fix">
 /* Keep a single, unambiguous account control: Staff Login before login,
    then a named profile button that opens Staff Tools after login. */
@@ -12975,6 +12971,99 @@ body.dark-mode header.modern-topbar .staff-menu-trigger {
   html body header.modern-topbar .staff-profile-copy strong { max-width: 72px !important; font-size: 9px !important; }
   html body header.modern-topbar .staff-profile-chevron { font-size: 18px !important; flex-basis: 15px !important; }
   html body header.modern-topbar .feu-header-right #authBtn { min-height: 34px !important; height: 34px !important; padding: 0 9px !important; font-size: 11px !important; }
+}
+</style>
+
+
+<style id="feur-header-icon-and-dropdown-layer-fix">
+/* The Google Material Symbols subset used by this app does not include
+   'person' or 'arrow_drop_down'. Draw these two small icons in CSS instead
+   of rendering their ligature names as oversized text. */
+html body header.modern-topbar .staff-profile-person-glyph {
+  position: relative !important;
+  display: block !important;
+  width: 20px !important;
+  height: 20px !important;
+  flex: 0 0 20px !important;
+  color: #087044 !important;
+}
+html body header.modern-topbar .staff-profile-person-glyph::before {
+  content: "" !important;
+  position: absolute !important;
+  width: 7px !important;
+  height: 7px !important;
+  left: 6.5px !important;
+  top: 1px !important;
+  border-radius: 50% !important;
+  background: currentColor !important;
+}
+html body header.modern-topbar .staff-profile-person-glyph::after {
+  content: "" !important;
+  position: absolute !important;
+  width: 15px !important;
+  height: 9px !important;
+  left: 2.5px !important;
+  bottom: 1px !important;
+  border-radius: 9px 9px 4px 4px !important;
+  background: currentColor !important;
+}
+html body header.modern-topbar .staff-profile-chevron {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 18px !important;
+  width: 18px !important;
+  height: 18px !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  color: #7c6a18 !important;
+  -webkit-text-fill-color: #7c6a18 !important;
+  transform: none !important;
+  transition: transform .18s ease !important;
+}
+html body header.modern-topbar .staff-profile-chevron::before {
+  content: "" !important;
+  display: block !important;
+  width: 7px !important;
+  height: 7px !important;
+  margin-top: -4px !important;
+  border-right: 2px solid currentColor !important;
+  border-bottom: 2px solid currentColor !important;
+  transform: rotate(45deg) !important;
+}
+html body header.modern-topbar #staffMenuTrigger[aria-expanded="true"] .staff-profile-chevron {
+  transform: rotate(180deg) !important;
+}
+
+/* Put the upper account row above the lower navigation row. The dropdown
+   therefore opens in front of the navigation instead of behind it. */
+html body header.modern-topbar .feu-header-toprow {
+  position: relative !important;
+  z-index: 40 !important;
+  overflow: visible !important;
+}
+html body header.modern-topbar .feu-header-right {
+  position: relative !important;
+  z-index: 41 !important;
+  overflow: visible !important;
+}
+html body header.modern-topbar .feu-staff-menu {
+  position: relative !important;
+  z-index: 42 !important;
+  overflow: visible !important;
+}
+html body header.modern-topbar .feu-header-nav {
+  position: relative !important;
+  z-index: 2 !important;
+}
+html body header.modern-topbar #staffDropdownMenu {
+  position: absolute !important;
+  top: calc(100% + 9px) !important;
+  right: 0 !important;
+  left: auto !important;
+  z-index: 2147483001 !important;
+  transform: none !important;
 }
 </style>
 

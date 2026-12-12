@@ -4537,13 +4537,21 @@ html body header.modern-topbar .feu-lock-btn {
       <div class="feu-header-right" aria-label="Account and application controls">
         <span id="roleBadge" class="role-badge role-patron">Patron View</span>
         <button id="themeToggleBtn" class="feu-lock-btn theme-toggle-btn" type="button" onclick="toggleAppTheme()" aria-label="Switch to dark mode" title="Switch to dark mode"><span id="themeToggleIcon" class="material-symbols-outlined" aria-hidden="true">dark_mode</span></button>
-        <button id="authBtn" class="feu-lock-btn" type="button" onclick="openLoginModal()"><span class="material-symbols-outlined staff-login-icon" aria-hidden="true">account_box</span><span id="authBtnLabel">Staff Login</span></button>
-        <div id="currentStaffIndicator" class="current-staff-indicator" style="display:none;" aria-live="polite" title="Currently signed-in staff member">
-          <span class="current-staff-indicator-icon" aria-hidden="true">♙</span>
-          <span class="current-staff-indicator-copy"><span class="current-staff-indicator-label">Logged in as</span><strong id="currentStaffName">Staff</strong></span>
-        </div>
+        <button id="authBtn" class="feu-lock-btn" type="button" onclick="openLoginModal()" aria-label="Staff Login">
+          <span class="material-symbols-outlined staff-login-icon" aria-hidden="true">account_box</span>
+          <span id="authBtnLabel">Staff Login</span>
+        </button>
         <div id="staffDropdownContainer" class="feu-staff-menu" style="display:none;">
-          <button class="feu-nav-btn staff-menu-trigger" type="button" onclick="toggleStaffDropdown(event)">Staff Tools ▼</button>
+          <button id="staffMenuTrigger" class="feu-lock-btn staff-menu-trigger" type="button"
+                  onclick="toggleStaffDropdown(event)" aria-haspopup="true" aria-expanded="false"
+                  aria-controls="staffDropdownMenu" aria-label="Open staff tools">
+            <span class="staff-profile-avatar" aria-hidden="true"><span class="material-symbols-outlined">person</span></span>
+            <span class="staff-profile-copy">
+              <span class="staff-profile-label">LOGGED IN AS</span>
+              <strong id="currentStaffName">Staff</strong>
+            </span>
+            <span class="material-symbols-outlined staff-profile-chevron" aria-hidden="true">arrow_drop_down</span>
+          </button>
           <div id="staffDropdownMenu" class="feu-staff-dropdown">
             <div class="staff-dropdown-library" onclick="event.stopPropagation()">
               <label for="activeLibrarySelect">Active Library</label>
@@ -6380,9 +6388,31 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
       return t;
     }
     function dismissToast(el) { if (!el || !el.classList.contains('show')) return; el.classList.remove('show'); setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 300); }
-    function toggleStaffDropdown(e) { e.stopPropagation(); var menu = document.getElementById('staffDropdownMenu'); if (menu) menu.classList.toggle('open'); }
-    function selectStaffTab(t) { var menu = document.getElementById('staffDropdownMenu'); if (menu) menu.classList.remove('open'); switchTab(t); }
-    document.addEventListener('click', function() { var menu = document.getElementById('staffDropdownMenu'); if (menu && menu.classList.contains('open')) menu.classList.remove('open'); });
+    function setStaffMenuExpanded_(expanded) {
+      var trigger = document.getElementById('staffMenuTrigger');
+      if (trigger) trigger.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+    function toggleStaffDropdown(e) {
+      if (e) e.stopPropagation();
+      var menu = document.getElementById('staffDropdownMenu');
+      if (!menu) return;
+      var willOpen = !menu.classList.contains('open');
+      menu.classList.toggle('open', willOpen);
+      setStaffMenuExpanded_(willOpen);
+    }
+    function selectStaffTab(t) {
+      var menu = document.getElementById('staffDropdownMenu');
+      if (menu) menu.classList.remove('open');
+      setStaffMenuExpanded_(false);
+      switchTab(t);
+    }
+    document.addEventListener('click', function() {
+      var menu = document.getElementById('staffDropdownMenu');
+      if (menu && menu.classList.contains('open')) {
+        menu.classList.remove('open');
+        setStaffMenuExpanded_(false);
+      }
+    });
 
     function isAdministrator(staff) {
       var role = String(staff && staff.role || '').trim().toLowerCase();
@@ -6396,12 +6426,38 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
       document.body.classList.toggle('staff-view', !!u);
       document.body.classList.toggle('administrator-mode', adminMode);
       var roleBadge = document.getElementById('roleBadge'); if (roleBadge) { roleBadge.textContent = u ? u.name : 'Patron View'; roleBadge.className = u ? 'role-badge role-staff' : 'role-badge role-patron'; }
-      var authBtn = document.getElementById('authBtn'); if (authBtn) { var authLabel = document.getElementById('authBtnLabel'); if (authLabel) authLabel.textContent = 'Staff Login'; authBtn.onclick = openLoginModal; authBtn.classList.remove('staff-logged'); authBtn.style.display = u ? 'none' : 'inline-flex'; }
-      var dropdownContainer = document.getElementById('staffDropdownContainer'); if (dropdownContainer) { dropdownContainer.classList.toggle('staff-visible', !!u); dropdownContainer.classList.toggle('admin-visible', adminMode); dropdownContainer.style.display = u ? 'inline-block' : 'none'; }
-      var currentStaffIndicator = document.getElementById('currentStaffIndicator');
+      var authBtn = document.getElementById('authBtn');
+      if (authBtn) {
+        var authLabel = document.getElementById('authBtnLabel');
+        if (authLabel) authLabel.textContent = 'Staff Login';
+        authBtn.onclick = openLoginModal;
+        authBtn.classList.remove('staff-logged');
+        authBtn.style.display = u ? 'none' : 'inline-flex';
+        authBtn.setAttribute('aria-hidden', u ? 'true' : 'false');
+        authBtn.tabIndex = u ? -1 : 0;
+      }
+      var dropdownContainer = document.getElementById('staffDropdownContainer');
+      if (dropdownContainer) {
+        dropdownContainer.classList.toggle('staff-visible', !!u);
+        dropdownContainer.classList.toggle('admin-visible', adminMode);
+        dropdownContainer.style.display = u ? 'inline-flex' : 'none';
+      }
       var currentStaffName = document.getElementById('currentStaffName');
-      if (currentStaffName) currentStaffName.textContent = u && u.name ? u.name : 'Staff';
-      if (currentStaffIndicator) { currentStaffIndicator.style.display = u ? 'inline-flex' : 'none'; currentStaffIndicator.title = u ? ('Signed in as ' + (u.name || 'Staff') + (u.role ? ' — ' + u.role : '')) : 'No staff member is signed in'; }
+      var staffMenuTrigger = document.getElementById('staffMenuTrigger');
+      var displayStaffName = u && u.name ? String(u.name) : 'Staff';
+      if (currentStaffName) currentStaffName.textContent = displayStaffName;
+      if (staffMenuTrigger) {
+        var accountDescription = u
+          ? ('Logged in as ' + displayStaffName + (u.role ? ', ' + u.role : '') + '. Open staff tools.')
+          : 'Open staff tools';
+        staffMenuTrigger.title = accountDescription;
+        staffMenuTrigger.setAttribute('aria-label', accountDescription);
+      }
+      if (!u) {
+        var staffMenu = document.getElementById('staffDropdownMenu');
+        if (staffMenu) staffMenu.classList.remove('open');
+        setStaffMenuExpanded_(false);
+      }
       var staffLogoutBtn = document.getElementById('staffLogoutBtn'); if (staffLogoutBtn) staffLogoutBtn.style.display = u ? 'inline-flex' : 'none';
       var staffIncludeHiddenContainer = document.getElementById('staffIncludeHiddenContainer'); if (staffIncludeHiddenContainer) staffIncludeHiddenContainer.style.display = adminMode ? 'flex' : 'none';
 
@@ -12680,6 +12736,245 @@ html body > main { margin-top: 0 !important; padding-top: 0 !important; }
 }
 @media print {
   html body header.modern-topbar { display: none !important; }
+}
+</style>
+
+
+
+<style id="feur-staff-login-and-profile-menu-fix">
+/* Keep a single, unambiguous account control: Staff Login before login,
+   then a named profile button that opens Staff Tools after login. */
+html body:not(.staff-view) header.modern-topbar .feu-header-right #authBtn {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 0 15px !important;
+  border: 1px solid rgba(255,255,255,.38) !important;
+  border-radius: 9px !important;
+  background: rgba(255,255,255,.10) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 750 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+html body.staff-view header.modern-topbar .feu-header-right #authBtn {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+html body:not(.staff-view) header.modern-topbar #staffDropdownContainer {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+html body.staff-view header.modern-topbar #staffDropdownContainer {
+  display: inline-flex !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  position: relative !important;
+  align-items: center !important;
+  overflow: visible !important;
+  flex: 0 0 auto !important;
+}
+html body header.modern-topbar .feu-header-right #staffMenuTrigger,
+html body header.modern-topbar .feu-header-right .staff-menu-trigger {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 9px !important;
+  min-width: 174px !important;
+  max-width: 245px !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  padding: 5px 10px 5px 6px !important;
+  border: 1px solid #e7c94f !important;
+  border-radius: 11px !important;
+  background: #f7faf6 !important;
+  color: #174b38 !important;
+  -webkit-text-fill-color: #174b38 !important;
+  box-shadow: 0 2px 9px rgba(0,0,0,.10) !important;
+  font: 600 12px/1.15 Inter, sans-serif !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease !important;
+}
+html body header.modern-topbar .feu-header-right #staffMenuTrigger:hover,
+html body header.modern-topbar .feu-header-right .staff-menu-trigger:hover {
+  background: #fffdf2 !important;
+  border-color: #ffda45 !important;
+  color: #064b32 !important;
+  -webkit-text-fill-color: #064b32 !important;
+  box-shadow: 0 3px 12px rgba(0,0,0,.15) !important;
+  transform: translateY(-1px);
+}
+html body header.modern-topbar .staff-profile-avatar {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 34px !important;
+  height: 34px !important;
+  flex: 0 0 34px !important;
+  border: 1px solid #d4e4d8 !important;
+  border-radius: 9px !important;
+  background: #e5f1e8 !important;
+  color: #087044 !important;
+  -webkit-text-fill-color: #087044 !important;
+}
+html body header.modern-topbar .staff-profile-avatar .material-symbols-outlined {
+  display: inline-flex !important;
+  font-size: 22px !important;
+  line-height: 1 !important;
+  color: #087044 !important;
+  -webkit-text-fill-color: #087044 !important;
+}
+html body header.modern-topbar .staff-profile-copy {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  max-width: 155px !important;
+  line-height: 1.1 !important;
+  text-align: left !important;
+}
+html body header.modern-topbar .staff-profile-label {
+  display: block !important;
+  color: #6b7e72 !important;
+  -webkit-text-fill-color: #6b7e72 !important;
+  font: 700 8px/1.1 Inter, sans-serif !important;
+  letter-spacing: .075em !important;
+  white-space: nowrap !important;
+}
+html body header.modern-topbar .staff-profile-copy strong {
+  display: block !important;
+  max-width: 155px !important;
+  overflow: hidden !important;
+  color: #174b38 !important;
+  -webkit-text-fill-color: #174b38 !important;
+  font: 750 12px/1.2 Inter, sans-serif !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+html body header.modern-topbar .staff-profile-chevron {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 18px !important;
+  color: #7c6a18 !important;
+  -webkit-text-fill-color: #7c6a18 !important;
+  font-size: 21px !important;
+  line-height: 1 !important;
+  transition: transform .18s ease !important;
+}
+html body header.modern-topbar #staffMenuTrigger[aria-expanded="true"] .staff-profile-chevron {
+  transform: rotate(180deg) !important;
+}
+html body header.modern-topbar #staffMenuTrigger:focus-visible,
+html body:not(.staff-view) header.modern-topbar #authBtn:focus-visible {
+  outline: 3px solid rgba(255,204,0,.85) !important;
+  outline-offset: 3px !important;
+}
+html body header.modern-topbar #staffDropdownMenu {
+  top: calc(100% + 9px) !important;
+  right: 0 !important;
+  left: auto !important;
+  width: 265px !important;
+  min-width: min(265px, calc(100vw - 24px)) !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: min(72vh, 620px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  border: 1px solid #d5e2d9 !important;
+  border-top: 3px solid #ffcc00 !important;
+  border-radius: 11px !important;
+  background: #ffffff !important;
+  box-shadow: 0 16px 38px rgba(12,45,30,.22) !important;
+  padding: 8px !important;
+  z-index: 2147483000 !important;
+}
+html body header.modern-topbar #staffDropdownMenu button {
+  min-height: 37px !important;
+  padding: 9px 11px !important;
+  border-radius: 7px !important;
+  color: #214536 !important;
+  -webkit-text-fill-color: #214536 !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  line-height: 1.25 !important;
+}
+html body header.modern-topbar #staffDropdownMenu button:hover {
+  background: #edf6ef !important;
+  color: #006633 !important;
+  -webkit-text-fill-color: #006633 !important;
+}
+html body header.modern-topbar #staffDropdownMenu .staff-dropdown-library {
+  padding: 5px 5px 8px !important;
+}
+html body header.modern-topbar #staffDropdownMenu .staff-dropdown-library label {
+  display: block !important;
+  margin-bottom: 5px !important;
+  color: #547064 !important;
+  font-size: 10px !important;
+  font-weight: 750 !important;
+}
+html body header.modern-topbar #staffDropdownMenu .staff-dropdown-library select {
+  width: 100% !important;
+  min-height: 37px !important;
+  border: 1px solid #cbded1 !important;
+  border-radius: 7px !important;
+  background: #fbfdfb !important;
+  color: #214536 !important;
+  font: 600 12px Inter, sans-serif !important;
+}
+html body header.modern-topbar #staffDropdownMenu .staff-dropdown-logout {
+  color: #9d3027 !important;
+  -webkit-text-fill-color: #9d3027 !important;
+}
+html body header.modern-topbar #staffDropdownMenu .staff-dropdown-logout:hover {
+  background: #fff0ee !important;
+  color: #a92720 !important;
+  -webkit-text-fill-color: #a92720 !important;
+}
+body.dark-mode header.modern-topbar .staff-profile-copy strong {
+  color: #174b38 !important;
+  -webkit-text-fill-color: #174b38 !important;
+}
+body.dark-mode header.modern-topbar .staff-menu-trigger {
+  background: #f2f7f2 !important;
+  border-color: #d8c15a !important;
+}
+@media (max-width: 700px) {
+  html body header.modern-topbar .feu-header-right { gap: 5px !important; }
+  html body header.modern-topbar .feu-header-right #staffMenuTrigger {
+    min-width: 0 !important;
+    max-width: 170px !important;
+    gap: 6px !important;
+    padding: 4px 7px 4px 5px !important;
+  }
+  html body header.modern-topbar .staff-profile-copy { max-width: 94px !important; }
+  html body header.modern-topbar .staff-profile-copy strong { max-width: 94px !important; font-size: 10px !important; }
+}
+@media (max-width: 480px) {
+  html body header.modern-topbar .feu-header-right { max-width: 68% !important; }
+  html body header.modern-topbar .feu-header-right #staffMenuTrigger { max-width: 134px !important; min-height: 34px !important; height: 34px !important; }
+  html body header.modern-topbar .staff-profile-avatar { width: 26px !important; height: 26px !important; flex-basis: 26px !important; }
+  html body header.modern-topbar .staff-profile-avatar .material-symbols-outlined { font-size: 18px !important; }
+  html body header.modern-topbar .staff-profile-label { font-size: 7px !important; }
+  html body header.modern-topbar .staff-profile-copy { max-width: 72px !important; }
+  html body header.modern-topbar .staff-profile-copy strong { max-width: 72px !important; font-size: 9px !important; }
+  html body header.modern-topbar .staff-profile-chevron { font-size: 18px !important; flex-basis: 15px !important; }
+  html body header.modern-topbar .feu-header-right #authBtn { min-height: 34px !important; height: 34px !important; padding: 0 9px !important; font-size: 11px !important; }
 }
 </style>
 

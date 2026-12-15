@@ -10,6 +10,7 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
   ]);
 
   let jsonpCounter = 0;
+  function editionStatus(state) { window.dispatchEvent(new CustomEvent("feur-api-status", {detail:{state}})); }
 
   function serializeFormElement(formEl) {
     return new Promise((resolve, reject) => {
@@ -153,6 +154,7 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
           const payloadObj = { fn: fnName, args, libraryKey };
           const cacheKey = "feur_cache_" + libraryKey + "_" + fnName + "_" + JSON.stringify(args);
 
+          editionStatus("busy");
           try {
             if (!window.FEUR_API_URL || !window.FEUR_API_URL.endsWith("/exec")) {
               throw new Error("FEUR_API_URL in api-bridge.js must end with /exec.");
@@ -195,6 +197,7 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
               try { localStorage.setItem(cacheKey, JSON.stringify(data.result)); } catch (e) {}
             }
 
+            editionStatus("success");
             if (typeof successHandler === "function") {
               successHandler(data.result, userObject);
             }
@@ -214,11 +217,13 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbyqWxynp4nUmzhEN6
             if (CACHEABLE_READS.has(fnName)) {
               const cached = localStorage.getItem(cacheKey);
               if (cached && typeof successHandler === "function") {
+                editionStatus("cached");
                 successHandler(JSON.parse(cached), userObject);
                 return;
               }
             }
 
+            editionStatus("error");
             if (typeof failureHandler === "function") {
               failureHandler(new Error(message), userObject);
             } else {
